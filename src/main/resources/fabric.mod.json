@@ -1,0 +1,28 @@
+{
+	"schemaVersion": 1,
+	"id": "combatmacro",
+	"version": "${version}",
+	"name": "Combat Macro",
+	"description": "Client-side Enderman combat macro for the Hypixel End Island. A* pathfinder, movement aim that follows the path, and automatic attacks when an Enderman is in reach.",
+	"authors": [
+		"TgrBebu"
+	],
+	"contact": {
+		"homepage": "https://github.com/Divine7General/Combat-Macro",
+		"sources": "https://github.com/Divine7General/Combat-Macro"
+	},
+	"license": "MIT",
+	"icon": "assets/combatmacro/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.tgrbebu.combatmacro.CombatMacroClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
