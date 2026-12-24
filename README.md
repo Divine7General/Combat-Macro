@@ -35,7 +35,7 @@ Needs **Java 25** and Gradle wrapper (9.9.4, included).
 ./gradlew build
 ```
 
-The jar lands in `build/libs/combat-macro-1.0.0.jar`. Put it in `mods/` with Fabric Loader 0.20.1+ and Fabric API 0.161.1+26.2.
+The jar lands in `build/libs/combat-macro-1.0.0.jar`. A prebuilt copy is at the repo root: `combat-macro-1.0.0.jar`. Put it in `mods/` with Fabric Loader 0.20.1+ and Fabric API 0.161.1+26.2.
 
 ## Files
 
