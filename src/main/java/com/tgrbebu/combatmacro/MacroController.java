@@ -51,10 +51,12 @@ public final class MacroController {
 				InputConstants.Type.KEYSYM,
 				MacroConfig.kToggleKey,
 				KeyMapping.Category.MISC));
-		ClientTickEvents.END_CLIENT_TICK.register(MacroController::onEndTick);
+		ClientTickEvents.START_CLIENT_TICK.register(MacroController::onStartTick);
 	}
 
-	private static void onEndTick(Minecraft mc) {
+	// START tick: the walk direction uses the view yaw, and the player tick runs after this event,
+	// so the turn made here applies in the same tick (no one-tick aim lag).
+	private static void onStartTick(Minecraft mc) {
 		clock++;
 		while (toggleKey.consumeClick()) {
 			setEnabled(!enabled, mc);
@@ -108,7 +110,7 @@ public final class MacroController {
 			releaseForward(mc);
 			status = "attack";
 			Vec3 aim = target.getBoundingBox().getCenter();
-			turnToward(player, aim, MacroConfig.kCombatTurnSpeedDeg);
+			turnToward(player, aim, MacroConfig.kCombatAimEase, MacroConfig.kCombatTurnSpeedDeg);
 			if (isAimed(player, aim) && player.getAttackStrengthScale(0.5f) >= MacroConfig.kAttackStrength) {
 				mc.gameMode.attack(player, target);
 				player.swing(InteractionHand.MAIN_HAND);
@@ -128,21 +130,29 @@ public final class MacroController {
 					player.getX(), player.getY(), player.getZ(),
 					target.getX(), target.getY(), target.getZ());
 			pathTick = clock;
-			if (r == null || r.points == null || r.points.length == 0) {
-				lastExpanded = r == null ? 0 : r.expanded;
-				lastMicros = r == null ? 0 : r.nanos / 1000L;
-				unreachable.put(target.getId(), clock + MacroConfig.kUnreachableForgetTicks);
-				if (unreachable.size() > 128) {
-					unreachable.values().removeIf(v -> v <= clock);
+			lastExpanded = r == null ? 0 : r.expanded;
+			lastMicros = r == null ? 0 : r.nanos / 1000L;
+			boolean direct = false;
+			if (r == null || r.points == null) {
+				// A* found no path at all. When the Enderman is close and on our level, walk straight at it.
+				double dy = target.getY() - player.getY();
+				if (dist <= MacroConfig.kCloseApproachRange && Math.abs(dy) <= MacroConfig.kCloseApproachMaxDy) {
+					direct = true;
+				} else {
+					unreachable.put(target.getId(), clock + MacroConfig.kUnreachableForgetTicks);
+					if (unreachable.size() > 128) {
+						unreachable.values().removeIf(v -> v <= clock);
+					}
+					dropTarget();
+					releaseForward(mc);
+					status = "no path";
+					return;
 				}
-				dropTarget();
-				releaseForward(mc);
-				status = "no path";
-				return;
+			} else if (r.points.length == 0) {
+				// Already on the closest stand cell (the goal was our own cell): walk straight at it.
+				direct = true;
 			}
-			lastExpanded = r.expanded;
-			lastMicros = r.nanos / 1000L;
-			path = Arrays.asList(r.points);
+			path = direct ? List.of(target.position()) : Arrays.asList(r.points);
 			pathIndex = 0;
 			pathTarget = target.position();
 			stuckCounter = 0;
@@ -172,11 +182,14 @@ public final class MacroController {
 		double horiz = Math.sqrt(dx * dx + dz * dz);
 		double dy = wp.y - player.getY();
 
-		// look where the path goes, not where the player or the last Enderman was
-		float desiredYaw = yawTo(player.getX(), player.getZ(), wp.x, wp.z);
-		double lookY = wp.y + 1.62;
-		float desiredPitch = (float) Math.toDegrees(-Math.atan2(lookY - player.getEyeY(), Math.max(horiz, 0.8)));
-		applyTurn(player, desiredYaw, desiredPitch, MacroConfig.kPathTurnSpeedDeg);
+		// aim a few blocks ahead along the path, so the view turns smoothly instead of jumping from
+		// cell to cell. It still looks where the path goes, not where the last Enderman was.
+		Vec3 aimPt = pathAimPoint(player, path, pathIndex);
+		double aimHoriz = Math.hypot(aimPt.x - player.getX(), aimPt.z - player.getZ());
+		float desiredYaw = yawTo(player.getX(), player.getZ(), aimPt.x, aimPt.z);
+		double lookY = aimPt.y + 1.62;
+		float desiredPitch = (float) Math.toDegrees(-Math.atan2(lookY - player.getEyeY(), Math.max(aimHoriz, 0.8)));
+		applyTurn(player, desiredYaw, desiredPitch, MacroConfig.kPathAimEase, MacroConfig.kPathTurnSpeedDeg);
 
 		// walk
 		mc.options.keyUp.setDown(true);
@@ -242,18 +255,45 @@ public final class MacroController {
 				&& Math.abs(Mth.wrapDegrees(a[1] - player.getXRot())) <= MacroConfig.kAimToleranceDeg;
 	}
 
-	private static void turnToward(LocalPlayer player, Vec3 point, float maxStepDeg) {
+	private static void turnToward(LocalPlayer player, Vec3 point, float ease, float maxStepDeg) {
 		float[] a = lookAngles(player, point);
-		applyTurn(player, a[0], a[1], maxStepDeg);
+		applyTurn(player, a[0], a[1], ease, maxStepDeg);
 	}
 
-	private static void applyTurn(LocalPlayer player, float yaw, float pitch, float maxStepDeg) {
+	/**
+	 * Eased turn: each tick turns {@code ease} of the remaining angle, capped at {@code maxStepDeg}.
+	 * The view speeds up, then slows down near the target, so it never snaps.
+	 */
+	private static void applyTurn(LocalPlayer player, float yaw, float pitch, float ease, float maxStepDeg) {
 		float curYaw = player.getYRot(), curPitch = player.getXRot();
-		float newYaw = Mth.wrapDegrees(curYaw + Mth.clamp(Mth.wrapDegrees(yaw - curYaw), -maxStepDeg, maxStepDeg));
-		float newPitch = Mth.clamp(curPitch + Mth.clamp(Mth.wrapDegrees(pitch - curPitch), -maxStepDeg, maxStepDeg), -90f, 90f);
+		float dYaw = Mth.wrapDegrees(yaw - curYaw);
+		float dPitch = pitch - curPitch;
+		float stepYaw = Mth.clamp(dYaw * ease, -maxStepDeg, maxStepDeg);
+		float stepPitch = Mth.clamp(dPitch * ease, -maxStepDeg, maxStepDeg);
+		float newYaw = Mth.wrapDegrees(curYaw + stepYaw);
+		float newPitch = Mth.clamp(curPitch + stepPitch, -90f, 90f);
 		player.setYRot(newYaw);
 		player.setXRot(newPitch);
 		player.setYHeadRot(newYaw);
+	}
+
+	/** Point on the path about {@code kLookAhead} blocks from the player (horizontal), or the last waypoint. */
+	private static Vec3 pathAimPoint(LocalPlayer player, List<Vec3> path, int from) {
+		double px = player.getX(), py = player.getY(), pz = player.getZ();
+		double left = MacroConfig.kLookAhead;
+		for (int i = from; i < path.size(); i++) {
+			Vec3 wp = path.get(i);
+			double seg = Math.hypot(wp.x - px, wp.z - pz);
+			if (seg >= left) {
+				double t = seg < 1e-6 ? 1.0 : left / seg;
+				return new Vec3(px + (wp.x - px) * t, py + (wp.y - py) * t, pz + (wp.z - pz) * t);
+			}
+			left -= seg;
+			px = wp.x;
+			py = wp.y;
+			pz = wp.z;
+		}
+		return path.get(path.size() - 1);
 	}
 
 	// ---- state helpers ----

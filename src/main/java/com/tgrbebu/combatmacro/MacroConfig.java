@@ -18,12 +18,17 @@ public final class MacroConfig {
 	public static final float kAttackStrength = 0.95f;       // wait for this attack cooldown scale (0..1)
 	public static final float kAimToleranceDeg = 8.0f;       // do not click until the crosshair is this close
 	public static final float kCombatTurnSpeedDeg = 35.0f;   // max turn per tick while aiming at an Enderman
+	public static final float kCombatAimEase = 0.55f;        // part of the remaining angle turned per tick while attacking
 	public static final int kUnreachableForgetTicks = 60;    // skip an Enderman this long after "no path"
 
 	// ---- movement ----
 	public static final boolean kSprint = true;
 	public static final double kSprintMinTargetDist = 4.5;   // no sprint inside this distance
 	public static final float kPathTurnSpeedDeg = 22.0f;     // max turn per tick while following the path
+	public static final float kPathAimEase = 0.45f;          // part of the remaining angle turned per tick while walking
+	public static final double kLookAhead = 2.5;             // aim this far ahead along the path, so the view does not jump per cell
+	public static final double kCloseApproachRange = 5.0;    // walk straight at an Enderman this close when A* finds no path
+	public static final double kCloseApproachMaxDy = 1.2;    // ... and only when it is on about the same level
 	public static final double kWaypointRadius = 0.45;       // waypoint is reached inside this horizontal radius
 	public static final int kRepathTicks = 12;               // rebuild the path at least this often
 	public static final double kTargetMoveRepath = 1.5;      // rebuild the path when the Enderman moved this far
@@ -41,6 +46,7 @@ public final class MacroConfig {
 	public static final float kStepUpCost = 0.65f;           // extra cost for going up
 	public static final float kStepDownCost = 0.20f;         // extra cost for going down
 	public static final double kGoalScanRadius = 2.0;        // search standable goal cells this far around the Enderman
+	public static final int kGoalScanY = 2;                  // ... and this many blocks up/down
 	public static final double kGoalMaxReach = 2.0;          // goal cell must be this close to the Enderman (3D)
 
 	// ---- feedback ----

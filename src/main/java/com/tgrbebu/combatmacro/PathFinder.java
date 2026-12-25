@@ -145,7 +145,7 @@ public final class PathFinder {
 		for (int dx = -scan; dx <= scan; dx++) {
 			for (int dz = -scan; dz <= scan; dz++) {
 				int gx = tgx + dx, gz = tgz + dz;
-				for (int d = -1; d <= 1; d++) {
+				for (int d = -MacroConfig.kGoalScanY; d <= MacroConfig.kGoalScanY; d++) {
 					int gy = tgy + d;
 					double feet = standFeetAt(gx, gy, gz);
 					if (Double.isNaN(feet)) {
